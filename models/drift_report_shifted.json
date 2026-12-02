@@ -1,0 +1,77 @@
+{
+  "input": "data/shifted_quotes.csv",
+  "reference": "/home/hatch/workspace/convosatya-data-science/data/processed/quotes_processed.csv",
+  "n_reference": 1595,
+  "n_batch": 100,
+  "reference_vocab_size": 5554,
+  "batch_tokens": 1406,
+  "word_count": {
+    "reference_mean": 21.95,
+    "batch_mean": 14.06
+  },
+  "confidence": {
+    "reference_mean": 0.1918,
+    "batch_mean": 0.154
+  },
+  "predicted_label_distribution": {
+    "Abdul Kalam": {
+      "reference": 0.0934,
+      "batch": 0.13
+    },
+    "Abu Bakr (R.A)": {
+      "reference": 0.0476,
+      "batch": 0.04
+    },
+    "Albert Einstein": {
+      "reference": 0.1687,
+      "batch": 0.12
+    },
+    "Ali ibn Abi Talib (R.A)": {
+      "reference": 0.1129,
+      "batch": 0.07
+    },
+    "Benjamin Franklin": {
+      "reference": 0.0533,
+      "batch": 0.1
+    },
+    "Friedrich Nietzsche": {
+      "reference": 0.0784,
+      "batch": 0.09
+    },
+    "Mark Twain": {
+      "reference": 0.1072,
+      "batch": 0.07
+    },
+    "Muhammad Ali": {
+      "reference": 0.1166,
+      "batch": 0.13
+    },
+    "Rumi": {
+      "reference": 0.1643,
+      "batch": 0.17
+    },
+    "Umar ibn Al-Khatt\u0101b (R.A)": {
+      "reference": 0.0577,
+      "batch": 0.08
+    }
+  },
+  "signals": {
+    "word_count_psi": {
+      "value": 1.7179,
+      "band": "significant"
+    },
+    "oov_rate": {
+      "value": 0.0768,
+      "band": "stable"
+    },
+    "confidence_psi": {
+      "value": 0.8048,
+      "band": "significant"
+    },
+    "predicted_label_psi": {
+      "value": 0.1063,
+      "band": "moderate"
+    }
+  },
+  "verdict": "significant"
+}

@@ -1,0 +1,117 @@
+{
+  "week": "W8",
+  "experiment": "confidence calibration (Platt/sigmoid) vs serving model",
+  "split": "80/20 stratified, random_state=42 (same as W4/W5)",
+  "n_train": 1276,
+  "n_test": 319,
+  "calibration_fit_seconds": 12.03,
+  "total_seconds": 14.73,
+  "uncalibrated": {
+    "model": "v2.0.0 serving (uncalibrated)",
+    "test_accuracy": 0.5266,
+    "test_f1_macro": 0.4595,
+    "log_loss": 1.9925,
+    "brier_multiclass": 0.8211,
+    "ece_10bin": 0.3647,
+    "mean_confidence_correct": 0.1762,
+    "mean_confidence_wrong": 0.1462,
+    "thresholds": [
+      {
+        "threshold": 0.0,
+        "coverage": 1.0,
+        "accuracy_on_kept": 0.5266,
+        "n_kept": 319
+      },
+      {
+        "threshold": 0.1,
+        "coverage": 1.0,
+        "accuracy_on_kept": 0.5266,
+        "n_kept": 319
+      },
+      {
+        "threshold": 0.2,
+        "coverage": 0.1379,
+        "accuracy_on_kept": 0.8864,
+        "n_kept": 44
+      },
+      {
+        "threshold": 0.3,
+        "coverage": 0.0219,
+        "accuracy_on_kept": 1.0,
+        "n_kept": 7
+      },
+      {
+        "threshold": 0.4,
+        "coverage": 0.0063,
+        "accuracy_on_kept": 1.0,
+        "n_kept": 2
+      },
+      {
+        "threshold": 0.5,
+        "coverage": 0.0031,
+        "accuracy_on_kept": 1.0,
+        "n_kept": 1
+      }
+    ]
+  },
+  "calibrated": {
+    "model": "calibrated challenger (sigmoid, cv=5)",
+    "test_accuracy": 0.5172,
+    "test_f1_macro": 0.4105,
+    "log_loss": 1.5454,
+    "brier_multiclass": 0.657,
+    "ece_10bin": 0.1236,
+    "mean_confidence_correct": 0.453,
+    "mean_confidence_wrong": 0.3364,
+    "thresholds": [
+      {
+        "threshold": 0.0,
+        "coverage": 1.0,
+        "accuracy_on_kept": 0.5172,
+        "n_kept": 319
+      },
+      {
+        "threshold": 0.1,
+        "coverage": 1.0,
+        "accuracy_on_kept": 0.5172,
+        "n_kept": 319
+      },
+      {
+        "threshold": 0.2,
+        "coverage": 0.9561,
+        "accuracy_on_kept": 0.5344,
+        "n_kept": 305
+      },
+      {
+        "threshold": 0.3,
+        "coverage": 0.6959,
+        "accuracy_on_kept": 0.5991,
+        "n_kept": 222
+      },
+      {
+        "threshold": 0.4,
+        "coverage": 0.4483,
+        "accuracy_on_kept": 0.6993,
+        "n_kept": 143
+      },
+      {
+        "threshold": 0.5,
+        "coverage": 0.2539,
+        "accuracy_on_kept": 0.8025,
+        "n_kept": 81
+      }
+    ]
+  },
+  "delta": {
+    "accuracy": -0.0094,
+    "f1_macro": -0.049,
+    "log_loss": -0.4471,
+    "brier_multiclass": -0.1641,
+    "ece_10bin": -0.2411
+  },
+  "onnx_export_attempt": {
+    "tool": "skl2onnx 1.20.0 / onnxruntime 1.32.0",
+    "result": "blocked",
+    "reason": "skl2onnx does not support the serving vectorizer: NotImplementedError \u2014 CountVectorizer/TfidfVectorizer conversion only supports tokenizer='word'; the serving model uses analyzer='char_wb'. Full-pipeline ONNX export is therefore not possible with skl2onnx without changing the model itself. No partial/fake export was committed."
+  }
+}
