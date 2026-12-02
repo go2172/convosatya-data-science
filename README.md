@@ -22,6 +22,10 @@ classification tasks such as intent/topic routing.
 | 5. Transformer experiment | `src/finetune_bert.py` | Fine-tunes DistilBERT on the same task/split as the baseline (W3); comparison in `models/bert_metrics.json` — see "Week 3" below |
 | 6. Learning curves | `src/learning_curve.py` | W4: fixed test split, W4 tuned hyperparameters held constant, train fraction 0.1 → 1.0 → `models/learning_curve.json` / `.csv` |
 | 7. Error analysis | `src/error_analysis.py` | W5: per-class precision/recall/F1, confusion matrix + top confused pairs, confidence behaviour and threshold trade-off, real misclassified examples → `models/error_analysis.json`, `reports/error_analysis_w5.md` (evaluation only, no retraining) |
+| 8. Batch inference | `src/batch_predict.py` | W6: scores a CSV or .txt file of quotes offline, writes predictions + top-k + low-confidence flags, stamps every row with the model version/SHA-256 from `models/versions.json` |
+| 9. Model versioning | `models/versions.json` + `models/MODEL_VERSIONS.md` | W6: registry of every trained version (v1.0.0 superseded, v2.0.0 serving, v3.0.0-experimental never served), promotion rule, rollback procedure |
+| 10. Drift monitoring | `src/drift.py` | W7: compares a new batch against the training distribution — word-count PSI, vocabulary OOV rate, confidence PSI, predicted-label PSI → JSON report in `models/`; validated on in-distribution (stable) and out-of-distribution (significant) batches |
+| 11. Calibration | `src/calibrate.py` | W8: Platt/sigmoid calibration (CalibratedClassifierCV, cv=5, train split only) vs the serving model on the fixed test split — ECE, log-loss, Brier, threshold trade-off → `models/calibration_w8.json`, `reports/calibration_w8.md`; calibrated artifact kept as a challenger (see "Week 8") |
 
 ## Results
 
@@ -72,6 +76,22 @@ python src/finetune_bert.py   # DistilBERT vs baseline -> models/bert_metrics.js
 
 # W5 error analysis (evaluation only — reproduces the W4 test split exactly)
 python src/error_analysis.py  # -> models/error_analysis.json, reports/error_analysis_w5.md
+
+# W6 batch inference (offline scoring, no API needed)
+.venv/bin/python src/batch_predict.py data/sample_quotes.csv --threshold 0.2
+# -> data/sample_quotes_predictions.csv (predictions + top-k + model version)
+
+# W6 batch CLI tests (real CLI, real model, agreement check vs the API)
+.venv/bin/python tests/test_batch_predict.py
+
+# W7 drift check (new batch vs the training distribution)
+.venv/bin/python src/drift.py data/sample_quotes.csv --out models/drift_report_indistribution.json
+.venv/bin/python src/drift.py data/shifted_quotes.csv --out models/drift_report_shifted.json
+.venv/bin/python tests/test_drift.py
+
+# W8 calibration experiment (challenger vs serving, fixed test split)
+.venv/bin/python src/calibrate.py   # -> models/calibration_w8.json, models/calibrated_classifier.joblib
+.venv/bin/python tests/test_calibrate.py
 ```
 
 ## Serving (W2)
@@ -264,6 +284,128 @@ is data for Franklin, Abu Bakr and Umar — W6 targets +50–100 quotes
 each for those three classes, then re-runs the DistilBERT challenger
 with class weighting.
 
+## Week 6: Batch inference CLI + model versioning (2026-11-18)
+
+`src/batch_predict.py` scores a whole file of quotes offline — CSV with a
+`text` column, or a `.txt` file with one quote per line — and writes a CSV
+with the predicted author, confidence, top-k candidates, a
+`low_confidence` flag (`--threshold`), and the `model_version` /
+`model_sha256` of the model that produced each row, resolved from
+`models/versions.json` by matching the model file's hash. A `--version`
+flag prints the resolved version without scoring anything.
+
+Real run on the committed 50-quote sample (`data/sample_quotes.csv`,
+`random_state=42`): 39/50 correct (78.0%), 3.65 s (13.7 quotes/s), mean
+confidence 0.196, 36/50 rows below the 0.2 threshold — and batch
+predictions agree with the FastAPI service on **50/50** quotes, as they
+should (same model file). Honest caveat: the sample is drawn from the
+full processed dataset, so 78% is a spot check, not a held-out score —
+held-out test accuracy is still 52.7% (W4). Franklin is again the
+weakest class (1/4), matching the W5 error analysis. Full numbers in
+`reports/batch_inference_w6.md`.
+
+Model versioning (`models/versions.json`, `models/MODEL_VERSIONS.md`):
+v1.0.0 (W1, 43.3%, superseded), **v2.0.0 (W4, 52.7%, serving)**,
+v3.0.0-experimental (W3 DistilBERT, 49.4% but F1-macro 0.239 — never
+served). A version becomes serving only after evaluation on the fixed
+held-out split, a README write-up, and passing API smoke tests; the
+registry records each version's SHA-256 so any prediction is traceable
+to exactly one artifact. Rollback is re-pointing `serve.py` at the
+previous artifact (or restoring it from git history) and re-running the
+smoke tests.
+
+**Decision: no model or API change this week.** The W5 plan still
+stands as the next model step: targeted data for Franklin, Abu Bakr and
+Umar (+50–100 quotes each), then retrain and re-run the DistilBERT
+challenger with class weighting — promotion still requires beating
+v2.0.0 on the same test split *and* on F1-macro.
+
+## Week 7: Drift / monitoring check (2026-11-25)
+
+`src/drift.py` compares a new batch of quotes against the training
+distribution (1,595 processed quotes) and the serving model, reporting
+four signals — word-count PSI (reference-decile bins), vocabulary OOV
+rate, top-1 confidence PSI, and predicted-label PSI — with the overall
+verdict set by the worst signal (PSI bands: <0.10 stable, 0.10–0.25
+moderate, >0.25 significant). It is a monitoring check only; it never
+retrains or modifies the model.
+
+Validated on two real batches with known expected answers (full report
+in `reports/drift_monitoring_w7.md`, JSON in `models/drift_report_*.json`):
+
+| Signal | In-distribution (50 sample quotes) | Shifted (100 OOD quotes) |
+|---|---|---|
+| Word-count PSI | 0.0815 — stable | **1.7179 — significant** |
+| OOV rate | 0.0000 — stable | 0.0768 — stable |
+| Confidence PSI | 0.0653 — stable | **0.8048 — significant** |
+| Predicted-label PSI | 0.0873 — stable | 0.1063 — moderate |
+| Mean confidence | 0.196 (ref 0.192) | 0.154 (ref 0.192) |
+| **Verdict** | **stable** | **significant** |
+
+The shifted batch (`data/shifted_quotes.csv`, `random_state=42`) is
+real DummyJSON quotes by authors **outside** the 10 training classes
+(Churchill, Shakespeare, Lincoln, Hugo, Mother Teresa, …). The
+detector catches it mainly through quote length (14.1 vs 22.0 mean
+words) and confidence drop — not through OOV rate (0.077, still
+"stable"): general-English vocabulary overlaps heavily across authors
+and the model uses character n-grams, so OOV is the weak signal for
+this model, documented as such rather than tuned away. Tests:
+`tests/test_drift.py`, 7 checks, all pass.
+
+**Decision: no model or API change.** Operating rule from here: run
+`src/drift.py` on any new data source before folding it into training,
+and investigate any moderate-or-worse batch before serving its
+predictions downstream. The W5/W6 model step still stands as future
+work: targeted data for Franklin, Abu Bakr and Umar, then retrain and
+re-run the DistilBERT challenger with class weighting.
+
+## Week 8: Confidence calibration + ONNX attempt (2026-12-02)
+
+W5 showed the serving model's confidence is badly scaled: mean top-1
+probability is only 0.176 on correct predictions and 0.146 on errors,
+so a 0.5 threshold keeps just 1 of 319 test quotes. `src/calibrate.py`
+tests Platt (sigmoid) calibration — the W4 tuned pipeline retrained on
+the training split and wrapped in `CalibratedClassifierCV` (cv=5,
+fitted on the training split only; the test split is never seen) —
+against the serving model on the same fixed 319-quote test split.
+Full numbers in `models/calibration_w8.json` and
+`reports/calibration_w8.md`.
+
+| Model | Accuracy | F1-macro | Log-loss | Brier | ECE |
+|-------|----------|----------|----------|-------|-----|
+| Serving v2.0.0 (uncalibrated) | **52.7%** | **0.460** | 1.993 | 0.821 | 0.365 |
+| Calibrated challenger | 51.7% | 0.411 | **1.545** | **0.657** | **0.124** |
+
+Calibration does exactly what it promises and costs exactly what it
+costs. Probability quality improves sharply — ECE falls by two-thirds
+(0.365 → 0.124), log-loss −0.45, Brier −0.16, and the correct-vs-wrong
+confidence gap widens from 0.030 to 0.117 (0.453 vs 0.336) — so
+thresholds become usable: at ≥0.5 the calibrated model keeps 25.4% of
+quotes at 80.3% accuracy, and at ≥0.4 it keeps 44.8% at 69.9%, where
+the uncalibrated model kept 0.3% and 0.6%. But top-1 quality drops:
+accuracy −0.9 pts and F1-macro −0.049, because the 5-fold calibration
+refits see less data per fold and Platt scaling reshuffles borderline
+rankings.
+
+**Decision: v2.0.0 stays the serving model** — under the W6 promotion
+rule a challenger must beat it on accuracy *and* F1-macro, and this
+one beats it on neither. The calibrated artifact
+(`models/calibrated_classifier.joblib`, 17 MB) is committed as a
+challenger for any future consumer that routes on probability quality
+rather than top-1 ranking; `src/serve.py` is unchanged. Tests:
+`tests/test_calibrate.py`, 11 checks, all pass.
+
+Also attempted this week: **ONNX export — blocked, honestly.**
+skl2onnx 1.20.0 refuses the serving pipeline with
+`NotImplementedError: CountVectorizer cannot be converted, only
+tokenizer='word' is fully supported` — the serving vectorizer uses
+`analyzer='char_wb'`. Exporting only the logistic-regression head would
+not be a deployable model, so no partial export was committed; the
+exact blocker is recorded in `models/calibration_w8.json`. The W5/W6
+model step still stands as future work: targeted data for Franklin,
+Abu Bakr and Umar, then retrain and re-run the DistilBERT challenger
+with class weighting.
+
 ## Integration
 
 The trained pipeline (vectorizer + classifier in one object) is saved as
@@ -291,21 +433,39 @@ clf.predict(["The heart has its reasons which reason knows nothing of."])
 │   ├── serve.py       # FastAPI inference service (W2)
 │   ├── finetune_bert.py # DistilBERT fine-tuning experiment (W3)
 │   ├── learning_curve.py # W4: learning curves (fixed test split)
-│   └── error_analysis.py # W5: error analysis + evaluation report
+│   ├── error_analysis.py # W5: error analysis + evaluation report
+│   ├── batch_predict.py # W6: batch inference CLI (CSV/.txt -> predictions CSV)
+│   ├── drift.py       # W7: drift/monitoring check (batch vs training distribution)
+│   ├── calibrate.py   # W8: confidence calibration experiment (Platt/sigmoid vs serving)
 ├── reports/
-│   └── error_analysis_w5.md # W5: human-readable error analysis report
+│   ├── error_analysis_w5.md # W5: human-readable error analysis report
+│   ├── batch_inference_w6.md # W6: batch run results + versioning notes
+│   ├── drift_monitoring_w7.md # W7: drift check design + validation results
+│   └── calibration_w8.md # W8: calibration results + ONNX blocker
 ├── tests/
-│   └── test_serve.py  # API smoke tests against the real model
+│   ├── test_serve.py  # API smoke tests against the real model
+│   ├── test_batch_predict.py # W6: batch CLI tests (incl. batch vs API agreement)
+│   ├── test_drift.py  # W7: drift CLI tests (in-distribution vs shifted batch)
+│   └── test_calibrate.py # W8: calibration artifact + metrics checks
 ├── data/
 │   ├── raw/           # scraped JSON (reproducible inputs)
-│   └── processed/     # model-ready CSV
+│   ├── processed/     # model-ready CSV
+│   ├── sample_quotes.csv # W6: 50-quote demo input for the batch CLI
+│   ├── sample_quotes_predictions.csv # W6: scored output (v2.0.0)
+│   └── shifted_quotes.csv # W7: 100 OOD quotes (authors outside the 10 classes)
 ├── models/
 │   ├── quote_author_classifier.joblib
+│   ├── versions.json  # W6: model version registry (SHA-256 per version)
+│   ├── MODEL_VERSIONS.md # W6: promotion rule, rollback, retention limits
 │   ├── metrics.json
 │   ├── metrics_w1.json   # W4: preserved W1 baseline metrics
 │   ├── learning_curve.json/.csv # W4: learning-curve points
 │   ├── bert_metrics.json   # W3: DistilBERT vs baseline comparison
 │   ├── error_analysis.json # W5: per-class + confusion + confidence analysis
+│   ├── drift_report_indistribution.json # W7: drift report, in-distribution batch (stable)
+│   ├── drift_report_shifted.json # W7: drift report, OOD batch (significant)
+│   ├── calibration_w8.json # W8: calibration metrics (ECE/log-loss/Brier/thresholds) + ONNX blocker
+│   ├── calibrated_classifier.joblib # W8: calibrated challenger artifact (not serving)
 │   └── bert_label_map.json # W3: label ordering for the BERT run
 └── requirements.txt
 ```
