@@ -1,0 +1,156 @@
+{
+  "week": "W9",
+  "experiment": "Targeted Franklin data (Poor Richard's Almanack, Wikiquote) added to the training side only; W4 test set held fixed; W4 hyperparameters held constant.",
+  "n_w4_train": 1276,
+  "n_fixed_test": 319,
+  "n_new_raw": 587,
+  "n_new_net": 580,
+  "n_challenger_train": 1856,
+  "hyperparameters": {
+    "analyzer": "char_wb",
+    "ngram_range": [
+      3,
+      5
+    ],
+    "max_features": 50000,
+    "C": 0.5,
+    "class_weight": "balanced"
+  },
+  "serving_v2_0_0": {
+    "test_accuracy": 0.5266,
+    "test_f1_macro": 0.4595,
+    "per_class": {
+      "Abdul Kalam": {
+        "precision": 0.4,
+        "recall": 0.4444,
+        "f1": 0.4211,
+        "support": 27
+      },
+      "Abu Bakr (R.A)": {
+        "precision": 0.2,
+        "recall": 0.3636,
+        "f1": 0.2581,
+        "support": 11
+      },
+      "Albert Einstein": {
+        "precision": 0.6727,
+        "recall": 0.6379,
+        "f1": 0.6549,
+        "support": 58
+      },
+      "Ali ibn Abi Talib (R.A)": {
+        "precision": 0.5484,
+        "recall": 0.4146,
+        "f1": 0.4722,
+        "support": 41
+      },
+      "Benjamin Franklin": {
+        "precision": 0.1053,
+        "recall": 0.1333,
+        "f1": 0.1176,
+        "support": 15
+      },
+      "Friedrich Nietzsche": {
+        "precision": 0.6071,
+        "recall": 0.7727,
+        "f1": 0.68,
+        "support": 22
+      },
+      "Mark Twain": {
+        "precision": 0.5,
+        "recall": 0.2857,
+        "f1": 0.3636,
+        "support": 42
+      },
+      "Muhammad Ali": {
+        "precision": 0.6279,
+        "recall": 0.7297,
+        "f1": 0.675,
+        "support": 37
+      },
+      "Rumi": {
+        "precision": 0.6429,
+        "recall": 0.7347,
+        "f1": 0.6857,
+        "support": 49
+      },
+      "Umar ibn Al-Khatt\u0101b (R.A)": {
+        "precision": 0.3077,
+        "recall": 0.2353,
+        "f1": 0.2667,
+        "support": 17
+      }
+    }
+  },
+  "challenger": {
+    "test_accuracy": 0.511,
+    "test_f1_macro": 0.4516,
+    "per_class": {
+      "Abdul Kalam": {
+        "precision": 0.4138,
+        "recall": 0.4444,
+        "f1": 0.4286,
+        "support": 27
+      },
+      "Abu Bakr (R.A)": {
+        "precision": 0.2143,
+        "recall": 0.2727,
+        "f1": 0.24,
+        "support": 11
+      },
+      "Albert Einstein": {
+        "precision": 0.629,
+        "recall": 0.6724,
+        "f1": 0.65,
+        "support": 58
+      },
+      "Ali ibn Abi Talib (R.A)": {
+        "precision": 0.5769,
+        "recall": 0.3659,
+        "f1": 0.4478,
+        "support": 41
+      },
+      "Benjamin Franklin": {
+        "precision": 0.1081,
+        "recall": 0.2667,
+        "f1": 0.1538,
+        "support": 15
+      },
+      "Friedrich Nietzsche": {
+        "precision": 0.56,
+        "recall": 0.6364,
+        "f1": 0.5957,
+        "support": 22
+      },
+      "Mark Twain": {
+        "precision": 0.4583,
+        "recall": 0.2619,
+        "f1": 0.3333,
+        "support": 42
+      },
+      "Muhammad Ali": {
+        "precision": 0.6486,
+        "recall": 0.6486,
+        "f1": 0.6486,
+        "support": 37
+      },
+      "Rumi": {
+        "precision": 0.6491,
+        "recall": 0.7551,
+        "f1": 0.6981,
+        "support": 49
+      },
+      "Umar ibn Al-Khatt\u0101b (R.A)": {
+        "precision": 0.5,
+        "recall": 0.2353,
+        "f1": 0.32,
+        "support": 17
+      }
+    }
+  },
+  "delta_accuracy": -0.0156,
+  "delta_f1_macro": -0.0079,
+  "delta_franklin_f1": 0.0362,
+  "promotion_rule": "W6: promote only if challenger beats serving on BOTH test accuracy and test F1-macro (fixed test set).",
+  "promotable": false
+}

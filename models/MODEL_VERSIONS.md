@@ -56,8 +56,17 @@ v1.0.0 scored 0.341. Accuracy alone does not promote a model here.
 
 ## Next version (planned)
 
-v2.1.0 or v3.0.0, after targeted data for the three still-weak classes
-(Franklin F1 0.12, Abu Bakr 0.26, Umar 0.27 — see the W5 error analysis):
-+50–100 quotes each, then retrain and re-run the DistilBERT challenger
-with class weighting. Promotion still requires beating v2.0.0 on the
-same test split *and* on F1-macro, not just accuracy.
+W9 (2026-12-09) ran the targeted-data step for Franklin: 580 net-new
+Poor Richard's Almanack records added to the training side only, W4
+test set held fixed. The challenger improved Franklin F1 (0.118 →
+0.154, recall 0.133 → 0.267) but scored accuracy 51.1% and F1-macro
+0.452 vs v2.0.0's 52.7% / 0.460 on the same fixed test set, so it was
+**not promoted** and is not in the registry above — its artifact is
+`models/targeted_classifier_w9.joblib`, its numbers are in
+`models/targeted_w9.json` and `reports/targeted_data_w9.md`. No
+targeted source was found for Abu Bakr or Umar (their Wikiquote pages
+hold 2 and 12 bullets total). Still planned: a smaller, genre-matched
+Franklin addition (letters / *Autobiography*), then the DistilBERT
+challenger re-run with class weighting. Promotion still requires
+beating v2.0.0 on the same test split *and* on F1-macro, not just
+accuracy.
