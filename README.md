@@ -26,6 +26,7 @@ classification tasks such as intent/topic routing.
 | 9. Model versioning | `models/versions.json` + `models/MODEL_VERSIONS.md` | W6: registry of every trained version (v1.0.0 superseded, v2.0.0 serving, v3.0.0-experimental never served), promotion rule, rollback procedure |
 | 10. Drift monitoring | `src/drift.py` | W7: compares a new batch against the training distribution — word-count PSI, vocabulary OOV rate, confidence PSI, predicted-label PSI → JSON report in `models/`; validated on in-distribution (stable) and out-of-distribution (significant) batches |
 | 11. Calibration | `src/calibrate.py` | W8: Platt/sigmoid calibration (CalibratedClassifierCV, cv=5, train split only) vs the serving model on the fixed test split — ECE, log-loss, Brier, threshold trade-off → `models/calibration_w8.json`, `reports/calibration_w8.md`; calibrated artifact kept as a challenger (see "Week 8") |
+| 12. Targeted data | `src/scrape_poor_richard.py` + `src/targeted_retrain.py` | W9: Poor Richard's Almanack (Franklin, 587 records / 580 net-new) added to the training side only, W4 test set held fixed, W4 hyperparameters held constant → paired comparison in `models/targeted_w9.json`, `reports/targeted_data_w9.md`; challenger not promoted (see "Week 9") |
 
 ## Results
 
@@ -44,9 +45,11 @@ being more distinctive than the short DummyJSON quotes.
 
 Authorship attribution on short quotes is a hard task — many authors write on
 overlapping themes — so the model beating random by 5.3x is a solid result.
-Next step: targeted data for the still-weak classes (Franklin, Abu Bakr,
-Umar — see Week 5), then re-run the DistilBERT challenger with class
-weighting (W6).
+Next step: targeted data for the still-weak classes was tried in W9
+(Franklin via Poor Richard's Almanack — recall up, precision flat,
+challenger not promoted; no honest source found for Abu Bakr/Umar),
+so the next attempt is a smaller genre-matched Franklin addition,
+then re-run the DistilBERT challenger with class weighting.
 
 ## How to run
 
@@ -92,6 +95,11 @@ python src/error_analysis.py  # -> models/error_analysis.json, reports/error_ana
 # W8 calibration experiment (challenger vs serving, fixed test split)
 .venv/bin/python src/calibrate.py   # -> models/calibration_w8.json, models/calibrated_classifier.joblib
 .venv/bin/python tests/test_calibrate.py
+
+# W9 targeted Franklin data (training side only, fixed W4 test set)
+.venv/bin/python src/scrape_poor_richard.py  # -> data/raw/quotes_poor_richard_raw.json
+.venv/bin/python src/targeted_retrain.py     # -> models/targeted_w9.json, models/targeted_classifier_w9.joblib
+.venv/bin/python tests/test_targeted.py
 ```
 
 ## Serving (W2)
@@ -406,6 +414,45 @@ model step still stands as future work: targeted data for Franklin,
 Abu Bakr and Umar, then retrain and re-run the DistilBERT challenger
 with class weighting.
 
+## Week 9: Targeted data for the weak classes (2026-12-09)
+
+The W5 plan was targeted data for Franklin, Abu Bakr and Umar. W9
+probed Wikiquote for all three: Abu Bakr's page holds 2 bullets total
+and Umar's 12 (no alternate-spelling pages exist), so no honest
+targeted source was found for them — documented in
+`reports/targeted_data_w9.md`, not worked around. For Franklin there
+is one large clean corpus: **Poor Richard's Almanack** (1733–1758,
+Franklin's own almanac under his Richard Saunders pseudonym) —
+`src/scrape_poor_richard.py` extracted 587 sayings (nested
+cross-references to other authors skipped, wikitext continuation
+lines joined), **580 net-new** against the W4 dataset.
+
+`src/targeted_retrain.py` ran the comparison the leak-free way: the
+W4 319-quote test set held fixed, the 580 new records added to the
+training side only (Franklin train 59 → 639), W4 hyperparameters held
+constant. Full numbers in `models/targeted_w9.json`.
+
+| Model (fixed test set) | Accuracy | F1-macro | Franklin F1 |
+|---|---|---|---|
+| Serving v2.0.0 | **52.7%** | **0.460** | 0.118 |
+| W9 challenger | 51.1% | 0.452 | 0.154 |
+
+Franklin recall doubled (0.133 → 0.267) but precision never moved
+(0.105 → 0.108): Almanack sayings are short proverbs (median 59
+chars) while test-set Franklin quotes come from letters and longer
+writings, so the challenger learned "short aphorism → Franklin" and
+paid for it in false positives, mostly at Nietzsche's and Twain's
+expense (F1 −0.084 and −0.031).
+
+**Decision: v2.0.0 stays the serving model** — under the W6 promotion
+rule the challenger beats it on neither accuracy nor F1-macro. The
+challenger artifact is committed (`models/targeted_classifier_w9.joblib`);
+`src/serve.py` is unchanged and the W2 smoke tests re-pass. Lesson:
+Franklin's problem is genre mismatch, not just volume — the next
+attempt should be a smaller, genre-matched addition (letters /
+*Autobiography* sentences), ahead of the class-weighted DistilBERT
+re-run. Tests: `tests/test_targeted.py`, 5 checks, all pass.
+
 ## Integration
 
 The trained pipeline (vectorizer + classifier in one object) is saved as
@@ -437,19 +484,24 @@ clf.predict(["The heart has its reasons which reason knows nothing of."])
 │   ├── batch_predict.py # W6: batch inference CLI (CSV/.txt -> predictions CSV)
 │   ├── drift.py       # W7: drift/monitoring check (batch vs training distribution)
 │   ├── calibrate.py   # W8: confidence calibration experiment (Platt/sigmoid vs serving)
+│   ├── scrape_poor_richard.py # W9: Poor Richard's Almanack ingestion (Franklin, targeted)
+│   └── targeted_retrain.py # W9: targeted-data challenger (train side only, fixed test set)
 ├── reports/
 │   ├── error_analysis_w5.md # W5: human-readable error analysis report
 │   ├── batch_inference_w6.md # W6: batch run results + versioning notes
 │   ├── drift_monitoring_w7.md # W7: drift check design + validation results
-│   └── calibration_w8.md # W8: calibration results + ONNX blocker
+│   ├── calibration_w8.md # W8: calibration results + ONNX blocker
+│   └── targeted_data_w9.md # W9: targeted-data probe + challenger results
 ├── tests/
 │   ├── test_serve.py  # API smoke tests against the real model
 │   ├── test_batch_predict.py # W6: batch CLI tests (incl. batch vs API agreement)
 │   ├── test_drift.py  # W7: drift CLI tests (in-distribution vs shifted batch)
-│   └── test_calibrate.py # W8: calibration artifact + metrics checks
+│   ├── test_calibrate.py # W8: calibration artifact + metrics checks
+│   └── test_targeted.py # W9: targeted-data + serving-model-unchanged checks
 ├── data/
 │   ├── raw/           # scraped JSON (reproducible inputs)
 │   ├── processed/     # model-ready CSV
+│   ├── raw/quotes_poor_richard_raw.json # W9: 587 Poor Richard's Almanack sayings (Franklin)
 │   ├── sample_quotes.csv # W6: 50-quote demo input for the batch CLI
 │   ├── sample_quotes_predictions.csv # W6: scored output (v2.0.0)
 │   └── shifted_quotes.csv # W7: 100 OOD quotes (authors outside the 10 classes)
@@ -466,6 +518,8 @@ clf.predict(["The heart has its reasons which reason knows nothing of."])
 │   ├── drift_report_shifted.json # W7: drift report, OOD batch (significant)
 │   ├── calibration_w8.json # W8: calibration metrics (ECE/log-loss/Brier/thresholds) + ONNX blocker
 │   ├── calibrated_classifier.joblib # W8: calibrated challenger artifact (not serving)
+│   ├── targeted_w9.json # W9: paired fixed-test comparison (serving vs targeted challenger)
+│   ├── targeted_classifier_w9.joblib # W9: targeted-data challenger artifact (not serving)
 │   └── bert_label_map.json # W3: label ordering for the BERT run
 └── requirements.txt
 ```
