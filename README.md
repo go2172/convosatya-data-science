@@ -27,6 +27,7 @@ classification tasks such as intent/topic routing.
 | 10. Drift monitoring | `src/drift.py` | W7: compares a new batch against the training distribution — word-count PSI, vocabulary OOV rate, confidence PSI, predicted-label PSI → JSON report in `models/`; validated on in-distribution (stable) and out-of-distribution (significant) batches |
 | 11. Calibration | `src/calibrate.py` | W8: Platt/sigmoid calibration (CalibratedClassifierCV, cv=5, train split only) vs the serving model on the fixed test split — ECE, log-loss, Brier, threshold trade-off → `models/calibration_w8.json`, `reports/calibration_w8.md`; calibrated artifact kept as a challenger (see "Week 8") |
 | 12. Targeted data | `src/scrape_poor_richard.py` + `src/targeted_retrain.py` | W9: Poor Richard's Almanack (Franklin, 587 records / 580 net-new) added to the training side only, W4 test set held fixed, W4 hyperparameters held constant → paired comparison in `models/targeted_w9.json`, `reports/targeted_data_w9.md`; challenger not promoted (see "Week 9") |
+| 13. Weighted transformer | `src/finetune_bert_weighted.py` | W10: DistilBERT re-run with balanced class-weighted loss on the full W4 dataset, judged against serving v2.0.0 on the same fixed test split (re-scored in-script) → `models/bert_weighted_w10.json`, `reports/distilbert_weighted_w10.md`; first challenger to pass the metric gate, registered v3.1.0-experimental, not deployed (see "Week 10") |
 
 ## Results
 
@@ -45,11 +46,15 @@ being more distinctive than the short DummyJSON quotes.
 
 Authorship attribution on short quotes is a hard task — many authors write on
 overlapping themes — so the model beating random by 5.3x is a solid result.
-Next step: targeted data for the still-weak classes was tried in W9
-(Franklin via Poor Richard's Almanack — recall up, precision flat,
-challenger not promoted; no honest source found for Abu Bakr/Umar),
-so the next attempt is a smaller genre-matched Franklin addition,
-then re-run the DistilBERT challenger with class weighting.
+Targeted data for the still-weak classes was tried in W9 (Franklin via
+Poor Richard's Almanack — recall up, precision flat, challenger not
+promoted; no honest source found for Abu Bakr/Umar), and the
+class-weighted DistilBERT re-run in W10 passed the metric gate
+(55.2% / F1-macro 0.461 vs 52.7% / 0.460) but was not deployed — its
+weights cannot be committed through this repo's upload flow. Next
+attempt: a smaller genre-matched Franklin addition (letters /
+*Autobiography*), and a large-artifact deployment decision before
+any transformer promotion.
 
 ## How to run
 
@@ -100,6 +105,10 @@ python src/error_analysis.py  # -> models/error_analysis.json, reports/error_ana
 .venv/bin/python src/scrape_poor_richard.py  # -> data/raw/quotes_poor_richard_raw.json
 .venv/bin/python src/targeted_retrain.py     # -> models/targeted_w9.json, models/targeted_classifier_w9.joblib
 .venv/bin/python tests/test_targeted.py
+
+# W10 class-weighted DistilBERT challenger (CPU, ~33 min)
+.venv/bin/python src/finetune_bert_weighted.py  # -> models/bert_weighted_w10.json
+.venv/bin/python tests/test_bert_weighted.py
 ```
 
 ## Serving (W2)
@@ -453,6 +462,41 @@ attempt should be a smaller, genre-matched addition (letters /
 *Autobiography* sentences), ahead of the class-weighted DistilBERT
 re-run. Tests: `tests/test_targeted.py`, 5 checks, all pass.
 
+## Week 10: DistilBERT re-run with class weighting (2026-12-16)
+
+W3's DistilBERT challenger beat the W1 baseline on accuracy but
+collapsed onto 4 of 10 classes (F1-macro 0.239) — no class weighting,
+little data. W4 fixed the data (896 → 1,595); `src/finetune_bert_weighted.py`
+fixes the loss: a Trainer subclass with balanced class-weighted
+cross-entropy (weights 0.55–2.84 from the training split), everything
+else identical to W3, judged against serving v2.0.0 on the **same**
+fixed 319-quote test split (the serving model re-scored in-script, so
+the comparison is paired). Full numbers in
+`models/bert_weighted_w10.json` and `reports/distilbert_weighted_w10.md`.
+
+| Model (fixed test set) | Accuracy | F1-macro | Classes predicted |
+|---|---|---|---|
+| Serving v2.0.0 | 52.7% | 0.460 | 10/10 |
+| **W10 DistilBERT, class-weighted** | **55.2%** | **0.461** | **10/10** |
+
+The collapse is fixed — every class is predicted — and this is the
+first challenger to beat v2.0.0 on **both** promotion metrics. The
+per-class picture is mixed, though: Kalam F1 0.42 → 0.64, Einstein
+0.66 → 0.73, Franklin 0.12 → 0.23, but Nietzsche 0.68 → 0.31 and
+Umar 0.27 → 0.09 (recall 0.06 despite a 1.90 class weight), and the
+F1-macro margin is +0.001.
+
+**Decision: registered as v3.1.0-experimental; v2.0.0 stays the
+serving model.** The challenger passes the metric gate but is not
+deployed: promotion also requires the API smoke tests to pass
+against the new artifact, and the ~265 MB fine-tuned weights cannot
+be committed through this repo's browser-upload flow (25 MB cap)
+while `src/serve.py` serves the joblib pipeline. Deploying it would
+need a large-artifact path (Git LFS or an external registry) decided
+first — not justified on a +0.001 F1-macro margin with two classes
+regressing. `src/serve.py` is unchanged; W2 smoke tests re-pass.
+Tests: `tests/test_bert_weighted.py`, 5 checks, all pass.
+
 ## Integration
 
 The trained pipeline (vectorizer + classifier in one object) is saved as
@@ -485,19 +529,22 @@ clf.predict(["The heart has its reasons which reason knows nothing of."])
 │   ├── drift.py       # W7: drift/monitoring check (batch vs training distribution)
 │   ├── calibrate.py   # W8: confidence calibration experiment (Platt/sigmoid vs serving)
 │   ├── scrape_poor_richard.py # W9: Poor Richard's Almanack ingestion (Franklin, targeted)
-│   └── targeted_retrain.py # W9: targeted-data challenger (train side only, fixed test set)
+│   ├── targeted_retrain.py # W9: targeted-data challenger (train side only, fixed test set)
+│   └── finetune_bert_weighted.py # W10: DistilBERT re-run with class-weighted loss vs serving
 ├── reports/
 │   ├── error_analysis_w5.md # W5: human-readable error analysis report
 │   ├── batch_inference_w6.md # W6: batch run results + versioning notes
 │   ├── drift_monitoring_w7.md # W7: drift check design + validation results
 │   ├── calibration_w8.md # W8: calibration results + ONNX blocker
-│   └── targeted_data_w9.md # W9: targeted-data probe + challenger results
+│   ├── targeted_data_w9.md # W9: targeted-data probe + challenger results
+│   └── distilbert_weighted_w10.md # W10: class-weighted DistilBERT vs serving, per-class trade-offs
 ├── tests/
 │   ├── test_serve.py  # API smoke tests against the real model
 │   ├── test_batch_predict.py # W6: batch CLI tests (incl. batch vs API agreement)
 │   ├── test_drift.py  # W7: drift CLI tests (in-distribution vs shifted batch)
 │   ├── test_calibrate.py # W8: calibration artifact + metrics checks
-│   └── test_targeted.py # W9: targeted-data + serving-model-unchanged checks
+│   ├── test_targeted.py # W9: targeted-data + serving-model-unchanged checks
+│   └── test_bert_weighted.py # W10: weighted-BERT metrics + registry + serving-unchanged checks
 ├── data/
 │   ├── raw/           # scraped JSON (reproducible inputs)
 │   ├── processed/     # model-ready CSV
@@ -520,6 +567,7 @@ clf.predict(["The heart has its reasons which reason knows nothing of."])
 │   ├── calibrated_classifier.joblib # W8: calibrated challenger artifact (not serving)
 │   ├── targeted_w9.json # W9: paired fixed-test comparison (serving vs targeted challenger)
 │   ├── targeted_classifier_w9.joblib # W9: targeted-data challenger artifact (not serving)
+│   ├── bert_weighted_w10.json # W10: paired fixed-test comparison (serving vs class-weighted DistilBERT)
 │   └── bert_label_map.json # W3: label ordering for the BERT run
 └── requirements.txt
 ```
