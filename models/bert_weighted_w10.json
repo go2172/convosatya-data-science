@@ -1,0 +1,252 @@
+{
+  "week": 10,
+  "model": "distilbert-base-uncased",
+  "experiment": "class-weighted fine-tune (balanced CE loss), W4 dataset",
+  "epochs": 3.0,
+  "learning_rate": 2e-05,
+  "batch_size": 8,
+  "max_len": 64,
+  "class_weights": {
+    "Abdul Kalam": 1.1815,
+    "Abu Bakr (R.A)": 2.8356,
+    "Albert Einstein": 0.5548,
+    "Ali ibn Abi Talib (R.A)": 0.7733,
+    "Benjamin Franklin": 2.1627,
+    "Friedrich Nietzsche": 1.4022,
+    "Mark Twain": 0.7641,
+    "Muhammad Ali": 0.868,
+    "Rumi": 0.6477,
+    "Umar ibn Al-Khatt\u0101b (R.A)": 1.9045
+  },
+  "test_accuracy": 0.5517,
+  "f1_macro": 0.4608,
+  "n_train": 1276,
+  "n_test": 319,
+  "n_labels": 10,
+  "labels": [
+    "Abdul Kalam",
+    "Abu Bakr (R.A)",
+    "Albert Einstein",
+    "Ali ibn Abi Talib (R.A)",
+    "Benjamin Franklin",
+    "Friedrich Nietzsche",
+    "Mark Twain",
+    "Muhammad Ali",
+    "Rumi",
+    "Umar ibn Al-Khatt\u0101b (R.A)"
+  ],
+  "classes_never_predicted": [],
+  "serving_v2_0_0_same_split": {
+    "test_accuracy": 0.5266,
+    "f1_macro": 0.4595
+  },
+  "delta_accuracy_vs_serving": 0.0251,
+  "delta_f1_macro_vs_serving": 0.0013,
+  "w3_unweighted_reference": {
+    "note": "W3 ran on the smaller W1 dataset/split (716 train / 180 test): acc 0.494, f1-macro 0.239, 6 classes never predicted. Not the same test set \u2014 context only, not a paired comparison.",
+    "test_accuracy": 0.4944,
+    "f1_macro": 0.2387,
+    "classes_never_predicted": 6
+  },
+  "promotion_rule": "must beat serving v2.0.0 on BOTH accuracy and F1-macro",
+  "promoted": true,
+  "classification_report": {
+    "Abdul Kalam": {
+      "precision": 0.59375,
+      "recall": 0.7037037037037037,
+      "f1-score": 0.6440677966101694,
+      "support": 27.0
+    },
+    "Abu Bakr (R.A)": {
+      "precision": 0.17857142857142858,
+      "recall": 0.45454545454545453,
+      "f1-score": 0.2564102564102564,
+      "support": 11.0
+    },
+    "Albert Einstein": {
+      "precision": 0.7166666666666667,
+      "recall": 0.7413793103448276,
+      "f1-score": 0.7288135593220338,
+      "support": 58.0
+    },
+    "Ali ibn Abi Talib (R.A)": {
+      "precision": 0.5,
+      "recall": 0.4634146341463415,
+      "f1-score": 0.4810126582278481,
+      "support": 41.0
+    },
+    "Benjamin Franklin": {
+      "precision": 0.2,
+      "recall": 0.26666666666666666,
+      "f1-score": 0.22857142857142856,
+      "support": 15.0
+    },
+    "Friedrich Nietzsche": {
+      "precision": 0.35294117647058826,
+      "recall": 0.2727272727272727,
+      "f1-score": 0.3076923076923077,
+      "support": 22.0
+    },
+    "Mark Twain": {
+      "precision": 0.5555555555555556,
+      "recall": 0.35714285714285715,
+      "f1-score": 0.43478260869565216,
+      "support": 42.0
+    },
+    "Muhammad Ali": {
+      "precision": 0.6585365853658537,
+      "recall": 0.7297297297297297,
+      "f1-score": 0.6923076923076923,
+      "support": 37.0
+    },
+    "Rumi": {
+      "precision": 0.74,
+      "recall": 0.7551020408163265,
+      "f1-score": 0.7474747474747475,
+      "support": 49.0
+    },
+    "Umar ibn Al-Khatt\u0101b (R.A)": {
+      "precision": 0.16666666666666666,
+      "recall": 0.058823529411764705,
+      "f1-score": 0.08695652173913043,
+      "support": 17.0
+    },
+    "accuracy": 0.5517241379310345,
+    "macro avg": {
+      "precision": 0.46626880792967595,
+      "recall": 0.4803235199234945,
+      "f1-score": 0.4608089577051267,
+      "support": 319.0
+    },
+    "weighted avg": {
+      "precision": 0.5568007165783968,
+      "recall": 0.5517241379310345,
+      "f1-score": 0.5466508734521605,
+      "support": 319.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      19,
+      0,
+      3,
+      1,
+      1,
+      0,
+      1,
+      1,
+      1,
+      0
+    ],
+    [
+      0,
+      5,
+      0,
+      2,
+      0,
+      0,
+      0,
+      0,
+      1,
+      3
+    ],
+    [
+      4,
+      1,
+      43,
+      1,
+      0,
+      3,
+      3,
+      2,
+      1,
+      0
+    ],
+    [
+      0,
+      10,
+      0,
+      19,
+      3,
+      1,
+      1,
+      1,
+      5,
+      1
+    ],
+    [
+      0,
+      2,
+      1,
+      1,
+      4,
+      1,
+      2,
+      1,
+      3,
+      0
+    ],
+    [
+      0,
+      0,
+      7,
+      3,
+      3,
+      6,
+      3,
+      0,
+      0,
+      0
+    ],
+    [
+      3,
+      1,
+      5,
+      2,
+      7,
+      4,
+      15,
+      4,
+      1,
+      0
+    ],
+    [
+      5,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1,
+      27,
+      1,
+      1
+    ],
+    [
+      0,
+      2,
+      0,
+      3,
+      1,
+      1,
+      0,
+      5,
+      37,
+      0
+    ],
+    [
+      1,
+      7,
+      1,
+      5,
+      1,
+      0,
+      1,
+      0,
+      0,
+      1
+    ]
+  ],
+  "weights_committed": false,
+  "weights_note": "Fine-tuned weights (~265 MB) not committed: GitHub web upload caps files at 25 MB. Re-run this script to reproduce them."
+}

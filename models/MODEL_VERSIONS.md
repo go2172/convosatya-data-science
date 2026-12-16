@@ -14,6 +14,7 @@ evaluation numbers, and status.
 | 1.0.0 | W1 (2026-10-14) | 43.3% | 0.338 | Superseded by 2.0.0 |
 | 2.0.0 | W4 (2026-11-04) | 52.7% | 0.427 | **Serving** |
 | 3.0.0-experimental | W3 (2026-10-28) | 49.4% | 0.239 | Experimental — never served |
+| 3.1.0-experimental | W10 (2026-12-16) | 55.2% | 0.461 | Experimental — passed metric gate, not deployed |
 
 The serving model is `models/quote_author_classifier.joblib`
 (SHA-256 `a46a53b1…bedfa8`, v2.0.0). Both `src/serve.py` and the W6 batch
@@ -54,19 +55,39 @@ v1.0.0 scored 0.341. Accuracy alone does not promote a model here.
   training script (`src/finetune_bert.py`) reproduces them exactly and
   all metrics are committed instead.
 
-## Next version (planned)
+## W9 challenger (not registered as a version)
 
 W9 (2026-12-09) ran the targeted-data step for Franklin: 580 net-new
 Poor Richard's Almanack records added to the training side only, W4
 test set held fixed. The challenger improved Franklin F1 (0.118 →
 0.154, recall 0.133 → 0.267) but scored accuracy 51.1% and F1-macro
 0.452 vs v2.0.0's 52.7% / 0.460 on the same fixed test set, so it was
-**not promoted** and is not in the registry above — its artifact is
+**not promoted** — its artifact is
 `models/targeted_classifier_w9.joblib`, its numbers are in
 `models/targeted_w9.json` and `reports/targeted_data_w9.md`. No
 targeted source was found for Abu Bakr or Umar (their Wikiquote pages
-hold 2 and 12 bullets total). Still planned: a smaller, genre-matched
-Franklin addition (letters / *Autobiography*), then the DistilBERT
-challenger re-run with class weighting. Promotion still requires
-beating v2.0.0 on the same test split *and* on F1-macro, not just
-accuracy.
+hold 2 and 12 bullets total).
+
+## W10: v3.1.0-experimental — passed the metric gate, not deployed
+
+W10 (2026-12-16) re-ran the DistilBERT challenger with balanced
+class-weighted loss on the full W4 dataset. On the same fixed test
+split it is the first challenger to beat v2.0.0 on **both** promotion
+metrics — accuracy 55.2% vs 52.7%, F1-macro 0.461 vs 0.460 — and it
+predicts all 10 classes (the W3 run predicted only 4). It is still
+**not** the serving model, for two recorded reasons:
+
+1. Promotion step 3 cannot be run: the fine-tuned weights (~265 MB)
+   cannot be committed through this repo's browser-upload flow
+   (25 MB cap), and `src/serve.py` serves the joblib pipeline — there
+   is no committed artifact for the API smoke tests to run against.
+2. The F1-macro margin is +0.001 and per-class results are mixed
+   (Kalam, Einstein, Twain, Franklin up; Nietzsche 0.68 → 0.31 and
+   Umar 0.27 → 0.09 down), so a swap on this evidence alone would be
+   fragile even if the artifact were deployable.
+
+Full numbers: `models/bert_weighted_w10.json`,
+`reports/distilbert_weighted_w10.md`. Next step: a smaller,
+genre-matched Franklin addition (letters / *Autobiography*), and —
+if the transformer is to be served — a deployment path for large
+artifacts (e.g. Git LFS or an external model registry) decided first.
