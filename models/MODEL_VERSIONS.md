@@ -91,3 +91,18 @@ Full numbers: `models/bert_weighted_w10.json`,
 genre-matched Franklin addition (letters / *Autobiography*), and —
 if the transformer is to be served — a deployment path for large
 artifacts (e.g. Git LFS or an external model registry) decided first.
+
+## W11 challenger (not registered as a version)
+
+W11 (2026-12-23) ran the genre-matched Franklin step: 150 sampled
+*Autobiography* sentences (Gutenberg #20203; pool 1,357, 1,354
+net-new) added to the training side only, W4 test set held fixed.
+The challenger improved Franklin F1 (0.118 → 0.146, precision
+0.105 → 0.115, recall 0.133 → 0.200) but scored accuracy 51.7% and
+F1-macro 0.452 vs v2.0.0's 52.7% / 0.460 on the same fixed test set,
+so it was **not promoted** — its artifact is
+`models/targeted_classifier_w11.joblib`, its numbers are in
+`models/targeted_w11.json` and
+`reports/franklin_autobiography_w11.md`. Together with W9, this is
+the second single-class addition to trade errors with Twain / Umar /
+Muhammad Ali rather than remove them.
