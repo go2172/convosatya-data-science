@@ -28,6 +28,7 @@ classification tasks such as intent/topic routing.
 | 11. Calibration | `src/calibrate.py` | W8: Platt/sigmoid calibration (CalibratedClassifierCV, cv=5, train split only) vs the serving model on the fixed test split — ECE, log-loss, Brier, threshold trade-off → `models/calibration_w8.json`, `reports/calibration_w8.md`; calibrated artifact kept as a challenger (see "Week 8") |
 | 12. Targeted data | `src/scrape_poor_richard.py` + `src/targeted_retrain.py` | W9: Poor Richard's Almanack (Franklin, 587 records / 580 net-new) added to the training side only, W4 test set held fixed, W4 hyperparameters held constant → paired comparison in `models/targeted_w9.json`, `reports/targeted_data_w9.md`; challenger not promoted (see "Week 9") |
 | 13. Weighted transformer | `src/finetune_bert_weighted.py` | W10: DistilBERT re-run with balanced class-weighted loss on the full W4 dataset, judged against serving v2.0.0 on the same fixed test split (re-scored in-script) → `models/bert_weighted_w10.json`, `reports/distilbert_weighted_w10.md`; first challenger to pass the metric gate, registered v3.1.0-experimental, not deployed (see "Week 10") |
+| 14. Genre-matched targeted data | `src/scrape_franklin_autobiography.py` + `src/targeted_retrain_w11.py` | W11: Franklin *Autobiography* sentences (Gutenberg #20203, 1,357-sentence pool), capped 150-sample added to the training side only, W4 test set held fixed, W4 hyperparameters held constant → `models/targeted_w11.json`, `reports/franklin_autobiography_w11.md`; challenger not promoted (see "Week 11") |
 
 ## Results
 
@@ -51,10 +52,14 @@ Poor Richard's Almanack — recall up, precision flat, challenger not
 promoted; no honest source found for Abu Bakr/Umar), and the
 class-weighted DistilBERT re-run in W10 passed the metric gate
 (55.2% / F1-macro 0.461 vs 52.7% / 0.460) but was not deployed — its
-weights cannot be committed through this repo's upload flow. Next
-attempt: a smaller genre-matched Franklin addition (letters /
-*Autobiography*), and a large-artifact deployment decision before
-any transformer promotion.
+weights cannot be committed through this repo's upload flow. The
+smaller genre-matched Franklin addition was tried in W11
+(*Autobiography* sentences, capped at 150): Franklin F1 rose again
+(0.118 → 0.146) but overall accuracy and F1-macro fell, so the
+challenger was not promoted — two single-class additions in a row
+now show the same error-trading pattern. Next attempt: a combined
+rebalance across the classes that trade errors, or the
+large-artifact deployment decision before any transformer promotion.
 
 ## How to run
 
@@ -109,6 +114,11 @@ python src/error_analysis.py  # -> models/error_analysis.json, reports/error_ana
 # W10 class-weighted DistilBERT challenger (CPU, ~33 min)
 .venv/bin/python src/finetune_bert_weighted.py  # -> models/bert_weighted_w10.json
 .venv/bin/python tests/test_bert_weighted.py
+
+# W11 genre-matched Franklin data (training side only, fixed W4 test set)
+.venv/bin/python src/scrape_franklin_autobiography.py  # -> data/raw/quotes_franklin_autobiography_raw.json
+.venv/bin/python src/targeted_retrain_w11.py     # -> models/targeted_w11.json, models/targeted_classifier_w11.joblib
+.venv/bin/python tests/test_franklin_w11.py
 ```
 
 ## Serving (W2)
@@ -497,6 +507,43 @@ first — not justified on a +0.001 F1-macro margin with two classes
 regressing. `src/serve.py` is unchanged; W2 smoke tests re-pass.
 Tests: `tests/test_bert_weighted.py`, 5 checks, all pass.
 
+## Week 11: Genre-matched Franklin data — the Autobiography (2026-12-23)
+
+W9's Almanack addition (580 proverbs, median 59 chars) raised Franklin
+recall but not precision; the recorded lesson was genre mismatch, and
+the prescribed next attempt was a smaller, genre-matched addition.
+`src/scrape_franklin_autobiography.py` builds that source from
+Project Gutenberg #20203 (Franklin's *Autobiography*, public domain):
+only Franklin's own prose (editor's introduction and footnotes
+excluded), split into sentences filtered to 60–300 chars — a pool of
+**1,357 sentences** (median 144 chars), 1,354 net-new.
+`src/targeted_retrain_w11.py` adds a capped sample of **150**
+(`random_state=42`) to the training side only, W4 test set and
+hyperparameters held fixed. Full numbers in `models/targeted_w11.json`
+and `reports/franklin_autobiography_w11.md`.
+
+| Model (fixed test set) | Accuracy | F1-macro | Franklin F1 |
+|---|---|---|---|
+| Serving v2.0.0 | **52.7%** | **0.460** | 0.118 |
+| W9 challenger (580 Almanack) | 51.1% | 0.452 | 0.154 |
+| W11 challenger (150 Autobiography) | 51.7% | 0.452 | 0.146 |
+
+Per record, the genre-matched addition is more efficient — a quarter
+of W9's volume gets most of its Franklin gain, and precision edges up
+(0.105 → 0.115) instead of staying flat — but the overall shape is
+the same: Franklin's gain is paid for by Twain, Umar and Muhammad
+Ali, so accuracy (−0.9 pts) and F1-macro (−0.007) fall. Two
+single-class additions in a row now show targeted data alone moves
+errors around rather than removing them.
+
+**Decision: v2.0.0 stays the serving model** — under the W6 promotion
+rule the challenger beats it on neither metric. The challenger
+artifact is committed (`models/targeted_classifier_w11.joblib`);
+`src/serve.py` is unchanged and the W2 smoke tests re-pass. Next
+step: a combined rebalance across the error-trading classes, or the
+large-artifact deployment path for the W10 transformer. Tests:
+`tests/test_franklin_w11.py`, 5 checks, all pass.
+
 ## Integration
 
 The trained pipeline (vectorizer + classifier in one object) is saved as
@@ -530,25 +577,30 @@ clf.predict(["The heart has its reasons which reason knows nothing of."])
 │   ├── calibrate.py   # W8: confidence calibration experiment (Platt/sigmoid vs serving)
 │   ├── scrape_poor_richard.py # W9: Poor Richard's Almanack ingestion (Franklin, targeted)
 │   ├── targeted_retrain.py # W9: targeted-data challenger (train side only, fixed test set)
-│   └── finetune_bert_weighted.py # W10: DistilBERT re-run with class-weighted loss vs serving
+│   ├── finetune_bert_weighted.py # W10: DistilBERT re-run with class-weighted loss vs serving
+│   ├── scrape_franklin_autobiography.py # W11: Autobiography sentences (Gutenberg #20203, Franklin)
+│   └── targeted_retrain_w11.py # W11: genre-matched Franklin challenger (capped sample, fixed test set)
 ├── reports/
 │   ├── error_analysis_w5.md # W5: human-readable error analysis report
 │   ├── batch_inference_w6.md # W6: batch run results + versioning notes
 │   ├── drift_monitoring_w7.md # W7: drift check design + validation results
 │   ├── calibration_w8.md # W8: calibration results + ONNX blocker
 │   ├── targeted_data_w9.md # W9: targeted-data probe + challenger results
-│   └── distilbert_weighted_w10.md # W10: class-weighted DistilBERT vs serving, per-class trade-offs
+│   ├── distilbert_weighted_w10.md # W10: class-weighted DistilBERT vs serving, per-class trade-offs
+│   └── franklin_autobiography_w11.md # W11: genre-matched Autobiography challenger results
 ├── tests/
 │   ├── test_serve.py  # API smoke tests against the real model
 │   ├── test_batch_predict.py # W6: batch CLI tests (incl. batch vs API agreement)
 │   ├── test_drift.py  # W7: drift CLI tests (in-distribution vs shifted batch)
 │   ├── test_calibrate.py # W8: calibration artifact + metrics checks
 │   ├── test_targeted.py # W9: targeted-data + serving-model-unchanged checks
-│   └── test_bert_weighted.py # W10: weighted-BERT metrics + registry + serving-unchanged checks
+│   ├── test_bert_weighted.py # W10: weighted-BERT metrics + registry + serving-unchanged checks
+│   └── test_franklin_w11.py # W11: Autobiography pool + challenger + serving-unchanged checks
 ├── data/
 │   ├── raw/           # scraped JSON (reproducible inputs)
 │   ├── processed/     # model-ready CSV
 │   ├── raw/quotes_poor_richard_raw.json # W9: 587 Poor Richard's Almanack sayings (Franklin)
+│   ├── raw/quotes_franklin_autobiography_raw.json # W11: 1,357 Autobiography sentences (Franklin)
 │   ├── sample_quotes.csv # W6: 50-quote demo input for the batch CLI
 │   ├── sample_quotes_predictions.csv # W6: scored output (v2.0.0)
 │   └── shifted_quotes.csv # W7: 100 OOD quotes (authors outside the 10 classes)
@@ -568,6 +620,8 @@ clf.predict(["The heart has its reasons which reason knows nothing of."])
 │   ├── targeted_w9.json # W9: paired fixed-test comparison (serving vs targeted challenger)
 │   ├── targeted_classifier_w9.joblib # W9: targeted-data challenger artifact (not serving)
 │   ├── bert_weighted_w10.json # W10: paired fixed-test comparison (serving vs class-weighted DistilBERT)
+│   ├── targeted_w11.json # W11: paired fixed-test comparison (serving vs Autobiography challenger)
+│   ├── targeted_classifier_w11.joblib # W11: genre-matched challenger artifact (not serving)
 │   └── bert_label_map.json # W3: label ordering for the BERT run
 └── requirements.txt
 ```
