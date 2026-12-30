@@ -29,6 +29,7 @@ classification tasks such as intent/topic routing.
 | 12. Targeted data | `src/scrape_poor_richard.py` + `src/targeted_retrain.py` | W9: Poor Richard's Almanack (Franklin, 587 records / 580 net-new) added to the training side only, W4 test set held fixed, W4 hyperparameters held constant → paired comparison in `models/targeted_w9.json`, `reports/targeted_data_w9.md`; challenger not promoted (see "Week 9") |
 | 13. Weighted transformer | `src/finetune_bert_weighted.py` | W10: DistilBERT re-run with balanced class-weighted loss on the full W4 dataset, judged against serving v2.0.0 on the same fixed test split (re-scored in-script) → `models/bert_weighted_w10.json`, `reports/distilbert_weighted_w10.md`; first challenger to pass the metric gate, registered v3.1.0-experimental, not deployed (see "Week 10") |
 | 14. Genre-matched targeted data | `src/scrape_franklin_autobiography.py` + `src/targeted_retrain_w11.py` | W11: Franklin *Autobiography* sentences (Gutenberg #20203, 1,357-sentence pool), capped 150-sample added to the training side only, W4 test set held fixed, W4 hyperparameters held constant → `models/targeted_w11.json`, `reports/franklin_autobiography_w11.md`; challenger not promoted (see "Week 11") |
+| 15. Combined rebalance | `src/rebalance_retrain_w12.py` | W12: W11's Franklin sample plus a 50% oversample of the four classes that lost F1 in W11 (Umar, Twain, Muhammad Ali, Nietzsche), training side only, W4 test set held fixed → `models/rebalance_w12.json`, `reports/rebalance_w12.md`; challenger not promoted (see "Week 12") |
 
 ## Results
 
@@ -57,9 +58,15 @@ smaller genre-matched Franklin addition was tried in W11
 (*Autobiography* sentences, capped at 150): Franklin F1 rose again
 (0.118 → 0.146) but overall accuracy and F1-macro fell, so the
 challenger was not promoted — two single-class additions in a row
-now show the same error-trading pattern. Next attempt: a combined
-rebalance across the classes that trade errors, or the
-large-artifact deployment decision before any transformer promotion.
+now show the same error-trading pattern. The combined rebalance was
+tried in W12 (Franklin sample + a 50% oversample of the four classes
+that lost F1 in W11): it scored worse still (50.5% / F1-macro 0.436),
+because duplicating rows adds no new information on top of balanced
+class weights. Three rebalancing attempts in a row have now failed
+the promotion gate, so this pipeline is treated as at its data
+ceiling; the remaining direction is the large-artifact deployment
+decision before any transformer promotion (the W10 challenger is
+the only one ever to pass the metric gate).
 
 ## How to run
 
@@ -119,6 +126,10 @@ python src/error_analysis.py  # -> models/error_analysis.json, reports/error_ana
 .venv/bin/python src/scrape_franklin_autobiography.py  # -> data/raw/quotes_franklin_autobiography_raw.json
 .venv/bin/python src/targeted_retrain_w11.py     # -> models/targeted_w11.json, models/targeted_classifier_w11.joblib
 .venv/bin/python tests/test_franklin_w11.py
+
+# W12 combined rebalance (Franklin sample + oversample of W11's loser classes)
+.venv/bin/python src/rebalance_retrain_w12.py    # -> models/rebalance_w12.json, models/rebalanced_classifier_w12.joblib
+.venv/bin/python tests/test_rebalance_w12.py
 ```
 
 ## Serving (W2)
@@ -544,6 +555,47 @@ step: a combined rebalance across the error-trading classes, or the
 large-artifact deployment path for the W10 transformer. Tests:
 `tests/test_franklin_w11.py`, 5 checks, all pass.
 
+## Week 12: Combined rebalance across the error-trading classes (2026-12-30)
+
+W9 and W11 each added Franklin-only data; both raised Franklin F1
+and both paid for it in the same classes (W11: Umar −0.060, Twain
+−0.030, Muhammad Ali −0.026, Nietzsche −0.013 F1).
+`src/rebalance_retrain_w12.py` runs the combined intervention the
+last two reports prescribed, declared before the run and reported
+as-is: the challenger trains on the W4 training side plus (1) the
+**same** capped Franklin sample as W11 (150 *Autobiography*
+sentences, same seed and leak guard — held identical so the only new
+variable is the counterbalance) and (2) a deterministic 50%
+oversample of each loser class's training-side rows (Umar 67 → +34,
+Twain 167 → +84, Muhammad Ali 147 → +74, Nietzsche 91 → +46; 238
+duplicates, no test rows touched). W4 test set and hyperparameters
+held fixed. Full numbers in `models/rebalance_w12.json` and
+`reports/rebalance_w12.md`.
+
+| Model (fixed test set) | Accuracy | F1-macro | Franklin F1 |
+|---|---|---|---|
+| Serving v2.0.0 | **52.7%** | **0.460** | 0.118 |
+| W11 challenger (Franklin only) | 51.7% | 0.452 | 0.146 |
+| W12 challenger (Franklin + counterbalance) | 50.5% | 0.436 | 0.100 |
+
+The counterbalance hurt the classes it targeted: Umar F1 collapsed
+(0.267 → 0.148, recall 0.235 → 0.118), Nietzsche fell 0.680 → 0.622
+and Muhammad Ali 0.675 → 0.632, and Franklin itself went backwards
+vs W11 (0.146 → 0.100). Duplicating rows adds no new information —
+it re-weights classes that `class_weight="balanced"` already
+re-weights, sharpening the fit to already-seen quotes rather than to
+each class's broader style.
+
+**Decision: v2.0.0 stays the serving model** — under the W6 promotion
+rule the challenger beats it on neither metric (accuracy −2.2 pts,
+F1-macro −0.024). The challenger artifact is committed
+(`models/rebalanced_classifier_w12.joblib`); `src/serve.py` is
+unchanged and the W2 smoke tests re-pass. Three rebalancing attempts
+in a row (W9, W11, W12) have now failed the same gate, so this
+pipeline is treated as at its data ceiling; the remaining documented
+direction is the large-artifact deployment path for the W10
+transformer. Tests: `tests/test_rebalance_w12.py`, 5 checks, all pass.
+
 ## Integration
 
 The trained pipeline (vectorizer + classifier in one object) is saved as
@@ -579,7 +631,8 @@ clf.predict(["The heart has its reasons which reason knows nothing of."])
 │   ├── targeted_retrain.py # W9: targeted-data challenger (train side only, fixed test set)
 │   ├── finetune_bert_weighted.py # W10: DistilBERT re-run with class-weighted loss vs serving
 │   ├── scrape_franklin_autobiography.py # W11: Autobiography sentences (Gutenberg #20203, Franklin)
-│   └── targeted_retrain_w11.py # W11: genre-matched Franklin challenger (capped sample, fixed test set)
+│   ├── targeted_retrain_w11.py # W11: genre-matched Franklin challenger (capped sample, fixed test set)
+│   └── rebalance_retrain_w12.py # W12: combined rebalance challenger (Franklin sample + oversample of W11 loser classes)
 ├── reports/
 │   ├── error_analysis_w5.md # W5: human-readable error analysis report
 │   ├── batch_inference_w6.md # W6: batch run results + versioning notes
@@ -587,7 +640,8 @@ clf.predict(["The heart has its reasons which reason knows nothing of."])
 │   ├── calibration_w8.md # W8: calibration results + ONNX blocker
 │   ├── targeted_data_w9.md # W9: targeted-data probe + challenger results
 │   ├── distilbert_weighted_w10.md # W10: class-weighted DistilBERT vs serving, per-class trade-offs
-│   └── franklin_autobiography_w11.md # W11: genre-matched Autobiography challenger results
+│   ├── franklin_autobiography_w11.md # W11: genre-matched Autobiography challenger results
+│   └── rebalance_w12.md # W12: combined rebalance challenger results (negative result)
 ├── tests/
 │   ├── test_serve.py  # API smoke tests against the real model
 │   ├── test_batch_predict.py # W6: batch CLI tests (incl. batch vs API agreement)
@@ -595,7 +649,8 @@ clf.predict(["The heart has its reasons which reason knows nothing of."])
 │   ├── test_calibrate.py # W8: calibration artifact + metrics checks
 │   ├── test_targeted.py # W9: targeted-data + serving-model-unchanged checks
 │   ├── test_bert_weighted.py # W10: weighted-BERT metrics + registry + serving-unchanged checks
-│   └── test_franklin_w11.py # W11: Autobiography pool + challenger + serving-unchanged checks
+│   ├── test_franklin_w11.py # W11: Autobiography pool + challenger + serving-unchanged checks
+│   └── test_rebalance_w12.py # W12: rebalance design + challenger + serving-unchanged checks
 ├── data/
 │   ├── raw/           # scraped JSON (reproducible inputs)
 │   ├── processed/     # model-ready CSV
@@ -622,6 +677,8 @@ clf.predict(["The heart has its reasons which reason knows nothing of."])
 │   ├── bert_weighted_w10.json # W10: paired fixed-test comparison (serving vs class-weighted DistilBERT)
 │   ├── targeted_w11.json # W11: paired fixed-test comparison (serving vs Autobiography challenger)
 │   ├── targeted_classifier_w11.joblib # W11: genre-matched challenger artifact (not serving)
+│   ├── rebalance_w12.json # W12: paired fixed-test comparison (serving vs combined-rebalance challenger)
+│   ├── rebalanced_classifier_w12.joblib # W12: combined-rebalance challenger artifact (not serving)
 │   └── bert_label_map.json # W3: label ordering for the BERT run
 └── requirements.txt
 ```
