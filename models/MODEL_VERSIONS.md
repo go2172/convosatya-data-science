@@ -106,3 +106,19 @@ so it was **not promoted** — its artifact is
 `reports/franklin_autobiography_w11.md`. Together with W9, this is
 the second single-class addition to trade errors with Twain / Umar /
 Muhammad Ali rather than remove them.
+
+## W12 challenger (not registered as a version)
+
+W12 (2026-12-30) ran the combined rebalance both earlier reports
+prescribed: W11's 150-sentence Franklin sample plus a deterministic
+50% oversample of the training-side rows of the four classes that
+lost F1 in W11 (Umar +34, Twain +84, Muhammad Ali +74, Nietzsche
++46). It scored accuracy 50.5% and F1-macro 0.436 vs v2.0.0's 52.7% /
+0.460 on the same fixed test set — worse than the Franklin-only W11
+challenger — and Franklin F1 itself fell to 0.100, so it was **not
+promoted**. Its artifact is `models/rebalanced_classifier_w12.joblib`,
+its numbers are in `models/rebalance_w12.json` and
+`reports/rebalance_w12.md`. Duplication adds no new information on
+top of balanced class weights; with W9 and W11 this is the third
+rebalancing attempt to fail the promotion gate, and the TF-IDF/LogReg
+pipeline is treated as at its data ceiling.
